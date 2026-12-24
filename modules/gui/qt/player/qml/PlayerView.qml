@@ -77,6 +77,11 @@ FocusScope {
         if (event.accepted)
             return
 
+        if (MainCtx.handleSpaceHoldKeyPress(event.key, event.modifiers, event.isAutoRepeat)) {
+            event.accepted = true
+            return
+        }
+
         _keyPressed = true
 
         rootPlayer.Navigation.defaultKeyAction(event)
@@ -87,7 +92,15 @@ FocusScope {
     }
 
     Keys.onReleased: (event) => {
-        if (event.accepted || _keyPressed === false)
+        if (event.accepted)
+            return
+
+        if (MainCtx.handleSpaceHoldKeyRelease(event.key, event.isAutoRepeat)) {
+            event.accepted = true
+            return
+        }
+
+        if (_keyPressed === false)
             return
 
         _keyPressed = false

@@ -31,9 +31,6 @@
 namespace
 {
 
-constexpr int SPACE_HOLD_THRESHOLD_MS = 250;
-constexpr float SPACE_HOLD_RATE = 2.0f;
-
 void setWindowState(QWindow *window, Qt::WindowState state)
 {
     // make sure to preserve original state, Qt saves this info
@@ -172,11 +169,6 @@ InterfaceWindowHandler::InterfaceWindowHandler(qt_intf_t *_p_intf, MainCtx* main
             emit incrementIntfUserScaleFactor(steps > 0);
     });
 
-    m_spaceHoldTimer.setSingleShot(true);
-    m_spaceHoldTimer.setInterval(SPACE_HOLD_THRESHOLD_MS);
-    connect(&m_spaceHoldTimer, &QTimer::timeout,
-            this, &InterfaceWindowHandler::activateSpaceHoldSpeed);
-
     m_window->installEventFilter(this);
 }
 
@@ -188,7 +180,6 @@ InterfaceWindowHandler::~InterfaceWindowHandler()
     assert(qApp);
     if (!qApp->property("isDying").toBool())
     {
-        cancelSpaceHold(false);
         // If application is dying, we don't need to adjust the state
         WindowStateHolder::holdOnTop( m_window,  WindowStateHolder::INTERFACE, false );
         WindowStateHolder::holdFullscreen( m_window,  WindowStateHolder::INTERFACE, false );
@@ -271,23 +262,8 @@ bool InterfaceWindowHandler::eventFilter(QObject*, QEvent* event)
         if (applyKeyEvent(keyEvent) == false)
             return false;
 
-        if (keyEvent->key() == Qt::Key_Space && keyEvent->modifiers() == Qt::NoModifier)
-        {
-            if (keyEvent->isAutoRepeat())
-                return true;
-
-            if (m_spaceKeyDown)
-                return true;
-
-            if (THEMIM->getPlayingState() == PlayerController::PLAYING_STATE_PLAYING)
-            {
-                m_spaceKeyDown = true;
-                m_spaceHoldActive = false;
-                m_spaceHoldModifiers = keyEvent->modifiers();
-                m_spaceHoldTimer.start();
-                return true;
-            }
-        }
+        if (m_mainCtx->handleSpaceHoldKeyPress(static_cast<Qt::Key>(keyEvent->key()), keyEvent->modifiers(), keyEvent->isAutoRepeat()))
+            return true;
 
         m_mainCtx->sendHotkey(static_cast<Qt::Key> (keyEvent->key()), keyEvent->modifiers());
 
@@ -296,15 +272,9 @@ bool InterfaceWindowHandler::eventFilter(QObject*, QEvent* event)
     case QEvent::KeyRelease:
     {
         QKeyEvent * keyEvent = static_cast<QKeyEvent *> (event);
-        if (keyEvent->key() == Qt::Key_Space && m_spaceKeyDown)
+        if (m_mainCtx->handleSpaceHoldKeyRelease(static_cast<Qt::Key>(keyEvent->key()), keyEvent->isAutoRepeat()))
         {
-            if (keyEvent->isAutoRepeat())
-            {
-                keyEvent->accept();
-                return true;
-            }
             keyEvent->accept();
-            cancelSpaceHold(true);
             return true;
         }
         return applyKeyEvent(keyEvent);
@@ -312,8 +282,7 @@ bool InterfaceWindowHandler::eventFilter(QObject*, QEvent* event)
     case QEvent::FocusOut:
     case QEvent::WindowDeactivate:
     {
-        if (m_spaceKeyDown)
-            cancelSpaceHold(false);
+        m_mainCtx->cancelSpaceHold(false);
         break;
     }
     case QEvent::Wheel:
@@ -586,41 +555,4 @@ bool InterfaceWindowHandler::applyKeyEvent(QKeyEvent * event) const
     event->accept();
 
     return true;
-}
-
-void InterfaceWindowHandler::activateSpaceHoldSpeed()
-{
-    if (!m_spaceKeyDown)
-        return;
-
-    if (THEMIM->getPlayingState() != PlayerController::PLAYING_STATE_PLAYING)
-    {
-        m_spaceKeyDown = false;
-        return;
-    }
-
-    m_savedRate = THEMIM->getRate();
-    m_spaceHoldActive = true;
-    THEMIM->setRate(SPACE_HOLD_RATE);
-}
-
-void InterfaceWindowHandler::cancelSpaceHold(bool sendTapHotkey)
-{
-    const bool wasTimerActive = m_spaceHoldTimer.isActive();
-    m_spaceHoldTimer.stop();
-
-    if (!m_spaceKeyDown)
-        return;
-
-    m_spaceKeyDown = false;
-
-    if (m_spaceHoldActive)
-    {
-        m_spaceHoldActive = false;
-        THEMIM->setRate(m_savedRate);
-    }
-    else if (sendTapHotkey && wasTimerActive)
-    {
-        m_mainCtx->sendHotkey(Qt::Key_Space, m_spaceHoldModifiers);
-    }
 }
