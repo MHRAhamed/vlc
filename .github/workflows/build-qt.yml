@@ -33,7 +33,7 @@ jobs:
                 exit 1
               }
               meson compile -C /tmp/build-meson \
-                bin/vlc:executable qt_plugin hotkeys_plugin demux_mock_plugin \
+                bin/vlc:executable vlc-qt-check qt_plugin hotkeys_plugin demux_mock_plugin \
                 adummy_plugin vdummy_plugin tdummy_plugin \
                 rawvideo_plugin console_logger_plugin dummy_plugin filesystem_plugin
 
@@ -60,6 +60,8 @@ jobs:
                 export QT_QUICK_BACKEND=software
                 export LIBGL_ALWAYS_SOFTWARE=1
                 export VLC_PLUGIN_PATH=/tmp/build-meson/modules
+                export VLC_LIBEXEC_PATH=/tmp/build-meson/modules
+                export VLC_DATA_PATH=/vlc/share
                 exec /tmp/build-meson/bin/vlc \
                   --intf qt \
                   --vout=vdummy \
