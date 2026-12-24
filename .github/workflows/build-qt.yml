@@ -33,7 +33,7 @@ jobs:
                 exit 1
               }
               meson compile -C /tmp/build-meson \
-                vlc qt_plugin hotkeys_plugin demux_mock_plugin \
+                bin/vlc:executable qt_plugin hotkeys_plugin demux_mock_plugin \
                 adummy_plugin vdummy_plugin tdummy_plugin \
                 rawvideo_plugin console_logger_plugin dummy_plugin filesystem_plugin
 
