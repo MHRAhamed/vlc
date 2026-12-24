@@ -1,0 +1,26 @@
+name: Build Qt Interface
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-qt:
+    runs-on: ubuntu-latest
+    container:
+      image: registry.videolan.org/vlc-debian-unstable:20260611225331
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure with Meson
+        run: |
+          meson setup build-meson -Dextra_checks=true
+
+      - name: Build VLC Qt plugin
+        run: |
+          ninja -C build-meson modules/gui/qt/libqt_plugin.so

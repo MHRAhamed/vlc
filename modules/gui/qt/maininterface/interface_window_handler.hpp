@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QWindow>
 #include <QPointer>
+#include <QTimer>
 #include "util/vlchotkeyconverter.hpp"
 
 class MainCtx;
@@ -65,6 +66,8 @@ signals:
 
 private:
     bool applyKeyEvent(QKeyEvent * event) const;
+    void activateSpaceHoldSpeed();
+    void cancelSpaceHold(bool sendTapHotkey);
 
 protected:
     virtual void updateCSDWindowSettings();
@@ -91,6 +94,12 @@ protected:
 
     static const Qt::Key kc[10]; /* easter eggs */
     int i_kc_offset = 0;
+
+    QTimer m_spaceHoldTimer;
+    bool m_spaceKeyDown = false;
+    bool m_spaceHoldActive = false;
+    float m_savedRate = 1.0f;
+    Qt::KeyboardModifiers m_spaceHoldModifiers = Qt::NoModifier;
 };
 
 #endif // INTERFACEWINDOWHANDLER_H
