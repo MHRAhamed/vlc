@@ -37,17 +37,23 @@ jobs:
                 adummy_plugin vdummy_plugin tdummy_plugin \
                 rawvideo_plugin console_logger_plugin dummy_plugin filesystem_plugin
 
-              # Install minimal headless X11 test tools
+              # Install minimal headless X11 test tools + lightweight window manager
               apt-get update -qq
-              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xdotool xauth
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xdotool xauth openbox x11-utils
 
               # Create non-root user (VLC refuses to run as root)
               useradd -m -s /bin/bash tester || true
               export DISPLAY=:99
               Xvfb :99 -screen 0 1280x720x24 >/tmp/xvfb.log 2>&1 &
               XVFB_PID=$!
-              trap "kill $XVFB_PID 2>/dev/null || true" EXIT
               sleep 1
+              openbox >/tmp/openbox.log 2>&1 &
+              OB_PID=$!
+              trap "kill $OB_PID $XVFB_PID 2>/dev/null || true" EXIT
+              sleep 1
+              ROOT_WIN=$(xwininfo -root | awk "/Window id:/ {print \$4}")
+              ROOT_DEC=$((ROOT_WIN))
+              echo "Root window: $ROOT_WIN ($ROOT_DEC)"
 
               # Launch VLC playing a 60s mock video in the Qt interface
               su -s /bin/bash tester -c "
@@ -76,14 +82,9 @@ jobs:
               " >/tmp/vlc.log 2>&1 &
               VLC_PID=$!
 
-              # Wait for the VLC Qt window to appear (VLC is the only app on Xvfb :99)
-              WIN_ID=""
+              # Wait until video playback has actually started (Received first picture)
               for i in $(seq 1 40); do
-                WIN_ID=$(xdotool search --onlyvisible --class "vlc" 2>/dev/null | head -n 1 || true)
-                if [ -z "$WIN_ID" ]; then
-                  WIN_ID=$(xdotool search --onlyvisible --name ".*" 2>/dev/null | tail -n 1 || true)
-                fi
-                if [ -n "$WIN_ID" ]; then
+                if grep -q "Received first picture" /tmp/vlc.log 2>/dev/null; then
                   break
                 fi
                 if ! kill -0 "$VLC_PID" 2>/dev/null; then
@@ -93,19 +94,31 @@ jobs:
                 fi
                 sleep 0.5
               done
-              if [ -z "$WIN_ID" ]; then
-                echo "ERROR: VLC window never appeared!"
-                xdotool search --name ".*" || true
+              sleep 1
+
+              # Find the real VLC Qt window (never the Xvfb root window)
+              echo "=== X11 window tree ==="
+              xwininfo -root -tree || true
+              WIN_ID=$(xdotool search --onlyvisible --class "vlc" 2>/dev/null | head -n 1 || true)
+              if [ -z "$WIN_ID" ] || [ "$WIN_ID" = "$ROOT_DEC" ]; then
+                for cand in $(xdotool search --onlyvisible --name ".*" 2>/dev/null || true); do
+                  if [ "$cand" != "$ROOT_DEC" ]; then
+                    WIN_ID="$cand"
+                    break
+                  fi
+                done
+              fi
+              if [ -z "$WIN_ID" ] || [ "$WIN_ID" = "$ROOT_DEC" ]; then
+                echo "ERROR: VLC window not found!"
                 tail -n 100 /tmp/vlc.log
                 kill "$VLC_PID" 2>/dev/null || true
                 exit 1
               fi
               echo "Found VLC window: $WIN_ID (name=$(xdotool getwindowname "$WIN_ID" 2>/dev/null || true))"
               xdotool getwindowgeometry "$WIN_ID" || true
-              sleep 2
               xdotool windowactivate --sync "$WIN_ID" || true
               xdotool windowfocus --sync "$WIN_ID" || true
-              xdotool mousemove --window "$WIN_ID" 320 240 click 1 || true
+              xdotool mousemove --window "$WIN_ID" 320 200 click 1 || true
               sleep 1
 
               # Test 1: Hold Spacebar for 800ms -> should switch to 2.00x and restore 1.00x on release
@@ -126,7 +139,7 @@ jobs:
               wait "$VLC_PID" 2>/dev/null || true
 
               echo "=== RELEVANT VLC LOGS ==="
-              grep -E "setRate|Speed:|key-pressed|key-action|PAUSE|pause|resume|PLAYING|ES_OUT_SET_PAUSE|rate|PlayerView|preferHotkeys" /tmp/vlc.log | tail -n 120 || true
+              grep -E "setRate|Speed:|key-pressed|key-action|PAUSE|pause|resume|PLAYING|control type=|rate" /tmp/vlc.log | tail -n 120 || true
 
               COUNT_2X=$(grep -c "setRate 2.000000" /tmp/vlc.log || true)
               COUNT_1X=$(grep -c "setRate 1.000000" /tmp/vlc.log || true)
