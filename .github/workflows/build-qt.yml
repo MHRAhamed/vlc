@@ -17,9 +17,20 @@ jobs:
 
       - name: Build VLC Qt plugin in official CI container
         run: |
-          docker run --rm -v "${{ github.workspace }}:/vlc" -w /vlc \
+          docker run --rm -u root -v "${{ github.workspace }}:/vlc" -w /vlc \
             registry.videolan.org/vlc-debian-unstable:20260611225331 \
             bash -exc '
-              meson setup build-meson -Dextra_checks=true
-              ninja -C build-meson modules/gui/qt/libqt_plugin.so
+              git config --global --add safe.directory /vlc || true
+              meson --version || true
+              if ! python3 -c "import re, subprocess, sys; v = tuple(map(int, re.findall(r\"\d+\", subprocess.check_output([\"meson\", \"--version\"], text=True))[:3])); sys.exit(0 if v >= (1, 10, 0) else 1)" 2>/dev/null; then
+                python3 -c "import os, tarfile, urllib.request; urllib.request.urlretrieve(\"https://github.com/mesonbuild/meson/releases/download/1.12.0/meson-1.12.0.tar.gz\", \"/tmp/meson.tar.gz\"); os.makedirs(\"/tmp/meson-tool\", exist_ok=True); tarfile.open(\"/tmp/meson.tar.gz\").extractall(\"/tmp/meson-tool\")"
+                export PATH="/tmp/meson-tool/meson-1.12.0:$PATH"
+                ln -sf /tmp/meson-tool/meson-1.12.0/meson.py /tmp/meson-tool/meson-1.12.0/meson
+                meson --version
+              fi
+              meson setup /tmp/build-meson /vlc -Dextra_checks=true --errorlogs || {
+                cat /tmp/build-meson/meson-logs/meson-log.txt || true
+                exit 1
+              }
+              ninja -C /tmp/build-meson modules/gui/qt/libqt_plugin.so
             '
