@@ -76,31 +76,36 @@ jobs:
               " >/tmp/vlc.log 2>&1 &
               VLC_PID=$!
 
-              # Wait for the VLC Qt window to appear
+              # Wait for the VLC Qt window to appear (VLC is the only app on Xvfb :99)
               WIN_ID=""
-              for i in $(seq 1 30); do
-                WIN_ID=$(xdotool search --onlyvisible --name "VLC" 2>/dev/null | head -n 1 || true)
+              for i in $(seq 1 40); do
+                WIN_ID=$(xdotool search --onlyvisible --class "vlc" 2>/dev/null | head -n 1 || true)
+                if [ -z "$WIN_ID" ]; then
+                  WIN_ID=$(xdotool search --onlyvisible --name ".*" 2>/dev/null | tail -n 1 || true)
+                fi
                 if [ -n "$WIN_ID" ]; then
                   break
                 fi
                 if ! kill -0 "$VLC_PID" 2>/dev/null; then
                   echo "ERROR: VLC exited early!"
-                  cat /tmp/vlc.log
+                  tail -n 100 /tmp/vlc.log
                   exit 1
                 fi
                 sleep 0.5
               done
               if [ -z "$WIN_ID" ]; then
                 echo "ERROR: VLC window never appeared!"
-                cat /tmp/vlc.log
+                xdotool search --name ".*" || true
+                tail -n 100 /tmp/vlc.log
                 kill "$VLC_PID" 2>/dev/null || true
                 exit 1
               fi
-              echo "Found VLC window: $WIN_ID"
+              echo "Found VLC window: $WIN_ID (name=$(xdotool getwindowname "$WIN_ID" 2>/dev/null || true))"
+              xdotool getwindowgeometry "$WIN_ID" || true
               sleep 2
               xdotool windowactivate --sync "$WIN_ID" || true
               xdotool windowfocus --sync "$WIN_ID" || true
-              xdotool mousemove --window "$WIN_ID" 300 200 click 1 || true
+              xdotool mousemove --window "$WIN_ID" 320 240 click 1 || true
               sleep 1
 
               # Test 1: Hold Spacebar for 800ms -> should switch to 2.00x and restore 1.00x on release
@@ -121,7 +126,7 @@ jobs:
               wait "$VLC_PID" 2>/dev/null || true
 
               echo "=== RELEVANT VLC LOGS ==="
-              grep -E "setRate|key-pressed|key-action|pause|resume|PLAYING|PAUSED|rate|mock|main input|qt " /tmp/vlc.log | tail -n 120 || true
+              grep -E "setRate|Speed:|key-pressed|key-action|PAUSE|pause|resume|PLAYING|ES_OUT_SET_PAUSE|rate|PlayerView|preferHotkeys" /tmp/vlc.log | tail -n 120 || true
 
               COUNT_2X=$(grep -c "setRate 2.000000" /tmp/vlc.log || true)
               COUNT_1X=$(grep -c "setRate 1.000000" /tmp/vlc.log || true)
@@ -129,8 +134,8 @@ jobs:
               echo "setRate 1.000000 count: $COUNT_1X"
 
               if [ "$COUNT_2X" -ne 1 ] || [ "$COUNT_1X" -ne 1 ]; then
-                echo "=== FULL VLC LOG (tail 150) ==="
-                tail -n 150 /tmp/vlc.log
+                echo "=== FULL VLC LOG (tail 100) ==="
+                tail -n 100 /tmp/vlc.log
                 echo "ERROR: Expected exactly one setRate 2.000000 (hold) and one setRate 1.000000 (release)!"
                 exit 1
               fi
