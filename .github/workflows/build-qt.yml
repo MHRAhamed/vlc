@@ -28,9 +28,9 @@ jobs:
                 ln -sf /tmp/meson-tool/meson-1.12.0/meson.py /tmp/meson-tool/meson-1.12.0/meson
                 meson --version
               fi
-              meson setup /tmp/build-meson /vlc -Dextra_checks=true --errorlogs || {
+              meson setup /tmp/build-meson /vlc -Dextra_checks=true -Dqt=enabled --errorlogs || {
                 cat /tmp/build-meson/meson-logs/meson-log.txt || true
                 exit 1
               }
-              ninja -C /tmp/build-meson modules/gui/qt/libqt_plugin.so
+              meson compile -C /tmp/build-meson qt_plugin
             '
