@@ -95,6 +95,10 @@ FocusScope {
     }
 
     Keys.onPressed: (event) => {
+        if (MainCtx.handleSpaceHoldKeyPress(event.key, event.modifiers, event.isAutoRepeat)) {
+            event.accepted = true
+            return
+        }
         if (KeyHelper.matchSearch(event)) {
             MainCtx.search.askShow()
             event.accepted = true
@@ -102,6 +106,13 @@ FocusScope {
         //unhandled keys are forwarded as hotkeys
         if (!event.accepted)
             MainCtx.sendHotkey(event.key, event.modifiers);
+    }
+
+    Keys.onReleased: (event) => {
+        if (event.accepted)
+            return
+        if (MainCtx.handleSpaceHoldKeyRelease(event.key, event.isAutoRepeat))
+            event.accepted = true
     }
 
     readonly property var pageModel: [

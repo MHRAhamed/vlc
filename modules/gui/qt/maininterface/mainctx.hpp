@@ -498,6 +498,12 @@ protected:
 
     bool m_usingTouch = false;
 
+    QTimer m_spaceHoldTimer;
+    bool m_spaceKeyDown = false;
+    bool m_spaceHoldActive = false;
+    float m_savedRate = 1.0f;
+    Qt::KeyboardModifiers m_spaceHoldModifiers = Qt::NoModifier;
+
     OsType m_osName;
     int m_osVersion;
 
@@ -546,6 +552,9 @@ public slots:
 
     void sendHotkey(Qt::Key key, Qt::KeyboardModifiers modifiers );
     void sendVLCHotkey(int vlcHotkey);
+    bool handleSpaceHoldKeyPress(Qt::Key key, Qt::KeyboardModifiers modifiers, bool isAutoRepeat);
+    bool handleSpaceHoldKeyRelease(Qt::Key key, bool isAutoRepeat);
+    void cancelSpaceHold(bool sendTapHotkey);
 
     void emitBoss();
     void emitRaise();
@@ -559,6 +568,7 @@ public slots:
 protected slots:
     void onInputChanged( bool );
     void onVOutChanged( bool );
+    void activateSpaceHoldSpeed();
 
 signals:
     void fullscreenInterfaceToggled( bool );

@@ -262,13 +262,28 @@ bool InterfaceWindowHandler::eventFilter(QObject*, QEvent* event)
         if (applyKeyEvent(keyEvent) == false)
             return false;
 
+        if (m_mainCtx->handleSpaceHoldKeyPress(static_cast<Qt::Key>(keyEvent->key()), keyEvent->modifiers(), keyEvent->isAutoRepeat()))
+            return true;
+
         m_mainCtx->sendHotkey(static_cast<Qt::Key> (keyEvent->key()), keyEvent->modifiers());
 
         return true;
     }
     case QEvent::KeyRelease:
     {
-        return applyKeyEvent(static_cast<QKeyEvent *> (event));
+        QKeyEvent * keyEvent = static_cast<QKeyEvent *> (event);
+        if (m_mainCtx->handleSpaceHoldKeyRelease(static_cast<Qt::Key>(keyEvent->key()), keyEvent->isAutoRepeat()))
+        {
+            keyEvent->accept();
+            return true;
+        }
+        return applyKeyEvent(keyEvent);
+    }
+    case QEvent::FocusOut:
+    case QEvent::WindowDeactivate:
+    {
+        m_mainCtx->cancelSpaceHold(false);
+        break;
     }
     case QEvent::Wheel:
     {

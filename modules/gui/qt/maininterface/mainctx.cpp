@@ -311,11 +311,19 @@ MainCtx::MainCtx(qt_intf_t *_p_intf)
     } catch (...) { }
 
     m_initialEffectiveMainInterfaceMode = getEffectiveMainInterfaceMode();
+
+    m_spaceHoldTimer.setParent(this);
+    m_spaceHoldTimer.setSingleShot(true);
+    m_spaceHoldTimer.setInterval(250);
+    connect(&m_spaceHoldTimer, &QTimer::timeout,
+            this, &MainCtx::activateSpaceHoldSpeed);
 }
 
 MainCtx::~MainCtx()
 {
     /* Save states */
+    if (!qApp || !qApp->property("isDying").toBool())
+        cancelSpaceHold(false);
 
     m_threadRunner->destroy();
 
@@ -556,6 +564,78 @@ void MainCtx::sendHotkey(Qt::Key key , Qt::KeyboardModifiers modifiers)
 void MainCtx::sendVLCHotkey(int vlcHotkey)
 {
     var_SetInteger(vlc_object_instance(p_intf), "key-pressed", vlcHotkey);
+}
+
+bool MainCtx::handleSpaceHoldKeyPress(Qt::Key key, Qt::KeyboardModifiers modifiers, bool isAutoRepeat)
+{
+    if (key != Qt::Key_Space || modifiers != Qt::NoModifier)
+        return false;
+
+    if (isAutoRepeat)
+        return true;
+
+    if (m_spaceKeyDown)
+        return true;
+
+    if (THEMIM->getPlayingState() == PlayerController::PLAYING_STATE_PLAYING)
+    {
+        m_spaceKeyDown = true;
+        m_spaceHoldActive = false;
+        m_spaceHoldModifiers = modifiers;
+        m_spaceHoldTimer.start();
+        return true;
+    }
+
+    return false;
+}
+
+bool MainCtx::handleSpaceHoldKeyRelease(Qt::Key key, bool isAutoRepeat)
+{
+    if (key != Qt::Key_Space || !m_spaceKeyDown)
+        return false;
+
+    if (isAutoRepeat)
+        return true;
+
+    cancelSpaceHold(true);
+    return true;
+}
+
+void MainCtx::activateSpaceHoldSpeed()
+{
+    if (!m_spaceKeyDown)
+        return;
+
+    if (THEMIM->getPlayingState() != PlayerController::PLAYING_STATE_PLAYING)
+    {
+        m_spaceKeyDown = false;
+        return;
+    }
+
+    m_savedRate = THEMIM->getRate();
+    m_spaceHoldActive = true;
+    THEMIM->setRate(2.0f);
+}
+
+void MainCtx::cancelSpaceHold(bool sendTapHotkey)
+{
+    const bool wasTimerActive = m_spaceHoldTimer.isActive();
+    m_spaceHoldTimer.stop();
+
+    if (!m_spaceKeyDown)
+        return;
+
+    m_spaceKeyDown = false;
+
+    if (m_spaceHoldActive)
+    {
+        m_spaceHoldActive = false;
+        THEMIM->setRate(m_savedRate);
+    }
+    else if (sendTapHotkey && wasTimerActive)
+    {
+        sendHotkey(Qt::Key_Space, m_spaceHoldModifiers);
+    }
 }
 
 void MainCtx::updateIntfScaleFactor()

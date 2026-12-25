@@ -236,7 +236,9 @@ void VideoSurface::mouseDoubleClickEvent(QMouseEvent* event)
 
 void VideoSurface::keyPressEvent(QKeyEvent* event)
 {
-    emit keyPressed(event->key(), event->modifiers());
+    // Let the parent QML view / MainCtx handle unmodified Spacebar for tap-vs-hold 2x speed.
+    if (event->key() != Qt::Key_Space || event->modifiers() != Qt::NoModifier)
+        emit keyPressed(event->key(), event->modifiers());
     event->ignore();
 }
 

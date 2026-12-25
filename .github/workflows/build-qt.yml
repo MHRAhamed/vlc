@@ -1,0 +1,158 @@
+name: Build Qt Interface
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-qt:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and runtime-test VLC Qt Spacebar 2x hold
+        run: |
+          docker run --rm -u root -v "${{ github.workspace }}:/vlc" -w /vlc \
+            registry.videolan.org/vlc-debian-unstable:20260611225331 \
+            bash -exc '
+              git config --global --add safe.directory /vlc || true
+              meson --version || true
+              if ! python3 -c "import re, subprocess, sys; v = tuple(map(int, re.findall(r\"\d+\", subprocess.check_output([\"meson\", \"--version\"], text=True))[:3])); sys.exit(0 if v >= (1, 10, 0) else 1)" 2>/dev/null; then
+                python3 -c "import os, tarfile, urllib.request; urllib.request.urlretrieve(\"https://github.com/mesonbuild/meson/releases/download/1.12.0/meson-1.12.0.tar.gz\", \"/tmp/meson.tar.gz\"); os.makedirs(\"/tmp/meson-tool\", exist_ok=True); tarfile.open(\"/tmp/meson.tar.gz\").extractall(\"/tmp/meson-tool\")"
+                export PATH="/tmp/meson-tool/meson-1.12.0:$PATH"
+                ln -sf /tmp/meson-tool/meson-1.12.0/meson.py /tmp/meson-tool/meson-1.12.0/meson
+                meson --version
+              fi
+              meson setup /tmp/build-meson /vlc -Dextra_checks=true -Dqt=enabled --errorlogs || {
+                cat /tmp/build-meson/meson-logs/meson-log.txt || true
+                exit 1
+              }
+              meson compile -C /tmp/build-meson \
+                bin/vlc:executable vlc-qt-check qt_plugin hotkeys_plugin demux_mock_plugin \
+                adummy_plugin vdummy_plugin tdummy_plugin \
+                rawvideo_plugin console_logger_plugin dummy_plugin filesystem_plugin
+
+              # Install minimal headless X11 test tools + lightweight window manager
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xdotool xauth openbox x11-utils
+
+              # Create non-root user (VLC refuses to run as root)
+              useradd -m -s /bin/bash tester || true
+              export DISPLAY=:99
+              Xvfb :99 -screen 0 1280x720x24 >/tmp/xvfb.log 2>&1 &
+              XVFB_PID=$!
+              sleep 1
+              openbox >/tmp/openbox.log 2>&1 &
+              OB_PID=$!
+              trap "kill $OB_PID $XVFB_PID 2>/dev/null || true" EXIT
+              sleep 1
+              ROOT_WIN=$(xwininfo -root | awk "/Window id:/ {print \$4}")
+              ROOT_DEC=$((ROOT_WIN))
+              echo "Root window: $ROOT_WIN ($ROOT_DEC)"
+
+              # Launch VLC playing a 60s mock video in the Qt interface
+              su -s /bin/bash tester -c "
+                export DISPLAY=:99
+                export HOME=/home/tester
+                export XDG_RUNTIME_DIR=/tmp/runtime-tester
+                mkdir -p /tmp/runtime-tester
+                chmod 700 /tmp/runtime-tester
+                export QT_QPA_PLATFORM=xcb
+                export QT_QUICK_BACKEND=software
+                export LIBGL_ALWAYS_SOFTWARE=1
+                export VLC_PLUGIN_PATH=/tmp/build-meson/modules
+                export VLC_LIBEXEC_PATH=/tmp/build-meson/modules
+                export VLC_DATA_PATH=/vlc/share
+                exec /tmp/build-meson/bin/vlc \
+                  --intf qt \
+                  --vout=vdummy \
+                  --aout=adummy \
+                  --text-renderer=tdummy \
+                  --no-qt-privacy-ask \
+                  --no-qt-error-dialogs \
+                  --no-media-library \
+                  --no-auto-preparse \
+                  -vv \
+                  \"mock://video_track_count=1;length=60000000;can_control_rate=true\"
+              " >/tmp/vlc.log 2>&1 &
+              VLC_PID=$!
+
+              # Wait until video playback has actually started (Received first picture)
+              for i in $(seq 1 40); do
+                if grep -q "Received first picture" /tmp/vlc.log 2>/dev/null; then
+                  break
+                fi
+                if ! kill -0 "$VLC_PID" 2>/dev/null; then
+                  echo "ERROR: VLC exited early!"
+                  tail -n 100 /tmp/vlc.log
+                  exit 1
+                fi
+                sleep 0.5
+              done
+              sleep 1
+
+              # Find the real VLC Qt window (never the Xvfb root window)
+              echo "=== X11 window tree ==="
+              xwininfo -root -tree || true
+              WIN_ID=$(xdotool search --onlyvisible --class "vlc" 2>/dev/null | head -n 1 || true)
+              if [ -z "$WIN_ID" ] || [ "$WIN_ID" = "$ROOT_DEC" ]; then
+                for cand in $(xdotool search --onlyvisible --name ".*" 2>/dev/null || true); do
+                  if [ "$cand" != "$ROOT_DEC" ]; then
+                    WIN_ID="$cand"
+                    break
+                  fi
+                done
+              fi
+              if [ -z "$WIN_ID" ] || [ "$WIN_ID" = "$ROOT_DEC" ]; then
+                echo "ERROR: VLC window not found!"
+                tail -n 100 /tmp/vlc.log
+                kill "$VLC_PID" 2>/dev/null || true
+                exit 1
+              fi
+              echo "Found VLC window: $WIN_ID (name=$(xdotool getwindowname "$WIN_ID" 2>/dev/null || true))"
+              xdotool getwindowgeometry "$WIN_ID" || true
+              xdotool windowactivate --sync "$WIN_ID" || true
+              xdotool windowfocus --sync "$WIN_ID" || true
+              sleep 1
+
+              # Ensure playback is actively PLAYING before Test 1 (do not click video, as click can pause)
+              # Test 1: Hold Spacebar for 800ms -> should switch to 2.00x and restore 1.00x on release
+              echo "=== TEST 1: Spacebar HOLD (800ms) ==="
+              xdotool keydown space
+              sleep 0.8
+              xdotool keyup space
+              sleep 0.8
+
+              # Test 2: Short tap Spacebar (50ms) -> should toggle play/pause (not trigger 2.00x)
+              echo "=== TEST 2: Spacebar TAP (50ms) ==="
+              xdotool keydown space
+              sleep 0.05
+              xdotool keyup space
+              sleep 0.8
+
+              kill "$VLC_PID" 2>/dev/null || true
+              wait "$VLC_PID" 2>/dev/null || true
+
+              echo "=== RELEVANT VLC LOGS ==="
+              grep -E "setRate|Speed:|PLAYING|PAUSED|control type=" /tmp/vlc.log | tail -n 120 || true
+
+              COUNT_2X=$(grep -c "setRate 2.000000" /tmp/vlc.log || true)
+              COUNT_1X=$(grep -c "setRate 1.000000" /tmp/vlc.log || true)
+              COUNT_PAUSED=$(grep -c "VLC_PLAYER_STATE_PAUSED" /tmp/vlc.log || true)
+              echo "setRate 2.000000 count: $COUNT_2X"
+              echo "setRate 1.000000 count: $COUNT_1X"
+              echo "VLC_PLAYER_STATE_PAUSED count: $COUNT_PAUSED"
+
+              if [ "$COUNT_2X" -ne 1 ] || [ "$COUNT_1X" -ne 1 ] || [ "$COUNT_PAUSED" -ne 1 ]; then
+                echo "=== FULL VLC LOG (tail 100) ==="
+                tail -n 100 /tmp/vlc.log
+                echo "ERROR: Expected 1x setRate 2.000000 (hold), 1x setRate 1.000000 (release), and 1x PAUSED (tap)!"
+                exit 1
+              fi
+              echo "PASS: Holding Spacebar switched to 2.0x and restored 1.0x on release, and tapping paused playback!"
+            '

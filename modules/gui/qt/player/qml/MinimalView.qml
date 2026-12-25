@@ -167,6 +167,17 @@ FocusScope {
     Keys.onPressed: (event) => {
         if (event.accepted)
             return
+        if (MainCtx.handleSpaceHoldKeyPress(event.key, event.modifiers, event.isAutoRepeat)) {
+            event.accepted = true
+            return
+        }
         MainCtx.sendHotkey(event.key, event.modifiers);
+    }
+
+    Keys.onReleased: (event) => {
+        if (event.accepted)
+            return
+        if (MainCtx.handleSpaceHoldKeyRelease(event.key, event.isAutoRepeat))
+            event.accepted = true
     }
 }
