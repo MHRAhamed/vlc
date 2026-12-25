@@ -139,7 +139,7 @@ jobs:
               wait "$VLC_PID" 2>/dev/null || true
 
               echo "=== RELEVANT VLC LOGS ==="
-              grep -E "setRate|Speed:|key-pressed|key-action|PAUSE|pause|resume|PLAYING|control type=|rate" /tmp/vlc.log | tail -n 120 || true
+              grep -E "SPACE_DBG|setRate|Speed:|key-pressed|key-action|PAUSE|pause|resume|PLAYING|control type=|rate" /tmp/vlc.log | tail -n 120 || true
 
               COUNT_2X=$(grep -c "setRate 2.000000" /tmp/vlc.log || true)
               COUNT_1X=$(grep -c "setRate 1.000000" /tmp/vlc.log || true)

@@ -556,6 +556,7 @@ void MainCtx::onVOutChanged( bool video )
 #endif
 void MainCtx::sendHotkey(Qt::Key key , Qt::KeyboardModifiers modifiers)
 {
+    msg_Dbg(p_intf, "SPACE_DBG sendHotkey key=%d mod=0x%x", int(key), int(modifiers));
     QKeyEvent event(QEvent::KeyPress, key, modifiers );
     int vlckey = qtEventToVLCKey(&event);
     var_SetInteger(vlc_object_instance(p_intf), "key-pressed", vlckey);
@@ -568,6 +569,9 @@ void MainCtx::sendVLCHotkey(int vlcHotkey)
 
 bool MainCtx::handleSpaceHoldKeyPress(Qt::Key key, Qt::KeyboardModifiers modifiers, bool isAutoRepeat)
 {
+    msg_Dbg(p_intf, "SPACE_DBG handlePress key=%d mod=0x%x repeat=%d state=%d down=%d",
+            int(key), int(modifiers), int(isAutoRepeat),
+            int(THEMIM->getPlayingState()), int(m_spaceKeyDown));
     if (key != Qt::Key_Space || modifiers != Qt::NoModifier)
         return false;
 
@@ -591,6 +595,8 @@ bool MainCtx::handleSpaceHoldKeyPress(Qt::Key key, Qt::KeyboardModifiers modifie
 
 bool MainCtx::handleSpaceHoldKeyRelease(Qt::Key key, bool isAutoRepeat)
 {
+    msg_Dbg(p_intf, "SPACE_DBG handleRelease key=%d repeat=%d down=%d active=%d",
+            int(key), int(isAutoRepeat), int(m_spaceKeyDown), int(m_spaceHoldActive));
     if (key != Qt::Key_Space || !m_spaceKeyDown)
         return false;
 
