@@ -118,9 +118,9 @@ jobs:
               xdotool getwindowgeometry "$WIN_ID" || true
               xdotool windowactivate --sync "$WIN_ID" || true
               xdotool windowfocus --sync "$WIN_ID" || true
-              xdotool mousemove --window "$WIN_ID" 320 200 click 1 || true
               sleep 1
 
+              # Ensure playback is actively PLAYING before Test 1 (do not click video, as click can pause)
               # Test 1: Hold Spacebar for 800ms -> should switch to 2.00x and restore 1.00x on release
               echo "=== TEST 1: Spacebar HOLD (800ms) ==="
               xdotool keydown space
@@ -139,18 +139,20 @@ jobs:
               wait "$VLC_PID" 2>/dev/null || true
 
               echo "=== RELEVANT VLC LOGS ==="
-              grep -E "SPACE_DBG|setRate|Speed:|key-pressed|key-action|PAUSE|pause|resume|PLAYING|control type=|rate" /tmp/vlc.log | tail -n 120 || true
+              grep -E "setRate|Speed:|PLAYING|PAUSED|control type=" /tmp/vlc.log | tail -n 120 || true
 
               COUNT_2X=$(grep -c "setRate 2.000000" /tmp/vlc.log || true)
               COUNT_1X=$(grep -c "setRate 1.000000" /tmp/vlc.log || true)
+              COUNT_PAUSED=$(grep -c "VLC_PLAYER_STATE_PAUSED" /tmp/vlc.log || true)
               echo "setRate 2.000000 count: $COUNT_2X"
               echo "setRate 1.000000 count: $COUNT_1X"
+              echo "VLC_PLAYER_STATE_PAUSED count: $COUNT_PAUSED"
 
-              if [ "$COUNT_2X" -ne 1 ] || [ "$COUNT_1X" -ne 1 ]; then
+              if [ "$COUNT_2X" -ne 1 ] || [ "$COUNT_1X" -ne 1 ] || [ "$COUNT_PAUSED" -ne 1 ]; then
                 echo "=== FULL VLC LOG (tail 100) ==="
                 tail -n 100 /tmp/vlc.log
-                echo "ERROR: Expected exactly one setRate 2.000000 (hold) and one setRate 1.000000 (release)!"
+                echo "ERROR: Expected 1x setRate 2.000000 (hold), 1x setRate 1.000000 (release), and 1x PAUSED (tap)!"
                 exit 1
               fi
-              echo "PASS: Holding Spacebar switched to 2.0x and restored 1.0x on release, and tapping did not trigger 2.0x!"
+              echo "PASS: Holding Spacebar switched to 2.0x and restored 1.0x on release, and tapping paused playback!"
             '

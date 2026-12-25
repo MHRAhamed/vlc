@@ -99,7 +99,6 @@ void VideoSurfaceProvider::onMouseWheeled(int vlcButton)
 
 void VideoSurfaceProvider::onKeyPressed(int key, Qt::KeyboardModifiers modifiers)
 {
-    qWarning("SPACE_DBG VideoSurfaceProvider::onKeyPressed key=%d mod=0x%x", key, int(modifiers));
     QKeyEvent event(QEvent::KeyPress, key, modifiers);
     int vlckey = qtEventToVLCKey(&event);
     if (m_voutWindow)
